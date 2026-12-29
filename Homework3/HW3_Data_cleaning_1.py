@@ -1,5 +1,6 @@
 import pandas as pd
 import re
+import numpy as np
 
 df1=pd.read_csv(r"D:\Python_Py4Econ\clone_python_course_py4econ\3_Data_cleaning\input\old_data\daily_2503_4.csv") 
 df2=pd.read_csv(r"D:\Python_Py4Econ\clone_python_course_py4econ\3_Data_cleaning\input\old_data\daily_2505.csv")
@@ -37,7 +38,7 @@ df2.columns
 
 
 
-#1. 1Combine the files with pd.concat. The combines columns are stored in df
+#1. 1 Combine the files with pd.concat. The combined columns are stored in df
 df = pd.concat([df1, df2, df3, df4, df5, df6, df7, df8, df9], ignore_index=True) #ignore_index=True tells to assign fresh row numbers (0, 1, 2, ...)
 print(df)
 
@@ -80,23 +81,23 @@ df.duplicated(subset=['date_ad','time_ad', 'ad_id'],keep='first').value_counts()
 #True     435546
 #False    219697
 
-df.drop_duplicates(subset=['date_ad','time_ad', 'ad_id'], keep='first', inplace=True) #dropping duplicated rows considing columns 'date_ad','time_ad', 'ad_id'
+df.drop_duplicates(subset=['date_ad','time_ad', 'ad_id'], keep='first', inplace=True) #dropping duplicated rows considering columns 'date_ad','time_ad', 'ad_id'
 df.reset_index()
 
 #1. 5. Clean the outliers in price and size columns
-df.drop_duplicates(subset=['price','title'], keep='first', inplace=True) #dropping duplicated rows considing columns 'price','title'
+df.drop_duplicates(subset=['price','title'], keep='first', inplace=True) #dropping duplicated rows considering columns 'price','title' due to too many rows
 df=df.reset_index()
 
 len(df['size'].unique())
 
-#df['area'] = df['size'].apply(lambda x: re.findall(r'\d+\.\d+', str(x))[0]).astype(float) it does not work ecause there are NaN cells in soze and price columns
+#df['area'] = df['size'].apply(lambda x: re.findall(r'\d+\.\d+', str(x))[0]).astype(float) it does not work because there are NaN cells in size and price columns
 #df['price_cl'] = df['price'].apply(lambda x: re.findall(r'[\d\.]+', str(x)))
 
-def extract_price(cell):    #ene function-r regex-r tseverlesen utguudiig price_cl bolon area baganudad onoono
-    if pd.isna(cell):
+def extract_price(Zelle):    #ene function-r regex-r tseverlesen utguudiig price_cl bolon area baganudad onoono
+    if pd.isna(Zelle):
         return np.nan
 
-    match = re.findall(r'[\d\.\d]+', str(cell))
+    match = re.findall(r'[\d\.\d]+', str(Zelle))
 
     if match:
         return match[0]
@@ -111,9 +112,7 @@ mask = (df['price'].str.contains(r'бум', na=False)) & (df['price_cl'] < 10).a
 df.loc[mask, 'price_cl'] = df.loc[mask,'price_cl']*1000  #price baganad 'бум' expression orson ontsgoi utguudiig haij price_cl-iin utgiin 1000r urjuulne
 
 #area bagana utgagui baigaa tohioldold title baganaas мк|м2|m2|mk2-tai text-uudiig haij area baganad toon utgiig bichne
-mask_area = (
-    df['title'].str.contains(r'мк|м2|m2|mk2', na=False) & df['area'].isna() 
-)
+mask_area = (df['title'].str.contains(r'мк|м2|m2|mk2', na=False) & df['area'].isna())
 
 df.loc[mask_area, 'area'] = (
     df.loc[mask_area, 'title']
@@ -134,12 +133,11 @@ df = df.dropna(subset=['price_cl'])
 
 #1. 6. Calculate price/m2
 
- df['price/m2']=df['price_cl']/df['area']
+df['price/m2']=(df['price_cl']/df['area']).round(2)
 
 #m2 n 1 say tugrugnuus baga unelgeetei bair baihgui gej uzeed 1.0/m2 buhii baganuudiig ustgalaa
 
 df= df[(df['price/m2']>1)]
-
 
 #1. 7. Create mylocation column
 
@@ -151,3 +149,50 @@ df['mylocation'] = (
     )
     .fillna('Province')
 )
+
+
+print(df)
+
+
+#2. 1. Calculate the mean of each month
+
+
+# Step 1. Generate monthly bin boundaries
+date_bins = pd.date_range(
+    start='2025-03-01',
+    end='2026-10-01',
+    freq='MS')
+
+# Step 2. Clean date_ad and convert it to datetime
+df['date_ad'] = pd.to_datetime(
+    df['date_ad'].replace('Date', np.nan),
+    errors='coerce')
+
+# 3. Step 3. Generate monthly labels
+date_labels = ['March 2025','April 2025','May 2025', 'June 2025','July 2025','August 2025','September 2025', 'October 2025', 'November 2025', 'December 2025', 'January 2026', 'February 2026', 'March 2026', 'April 2026', 'May 2026', 'June 2026', 'July 2026', 'August 2026', 'September 2026']
+
+# Step 4. Assign dates to monthly bins
+df['date_bin'] = pd.cut(
+    df['date_ad'],
+    bins=date_bins,
+    labels=date_labels,
+    right=False)
+
+# Step 5. Display results
+print(df[['date_ad', 'date_bin']])
+
+# Step 6. Count observations in each bin
+print(df['date_bin'].value_counts().sort_index())
+
+#calculating median for each month
+print('Monhly medians are: ', df.groupby('date_bin')['price/m2'].median())
+
+
+#2. 2. Display median value for price/m2 for each location
+
+print('Monthly medians for each location are: ' + '\n', df.groupby(['date_bin','mylocation'])['price/m2'].median())
+
+#2. 3. Calculate the change of the median ürice/m2 of the last month for each location
+
+df_september_2026 = df[df['date_bin'] == 'September 2026'].copy()
+df_september_2026.groupby('mylocation')['price/m2'].agg(['mean','median','max','min'])
